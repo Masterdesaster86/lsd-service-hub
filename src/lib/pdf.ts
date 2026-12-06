@@ -1324,7 +1324,7 @@ export async function buildNachweisPdf(args: {
   y = (doc as any).lastAutoTable.finalY + 5
   doc.setFontSize(7.5)
   doc.setTextColor(INK_SOFT)
-  doc.text(`Überstunden: werktags ab ${String(regel.ab).replace('.', ',')} Stunden pro Tag (Reise und Arbeit zusammen).`, MARGIN, y)
+  doc.text(`Überstunden: Stunden an Werktagen (Reise und Arbeit zusammen) minus Soll ${String(regel.ab).replace('.', ',')} h je gearbeitetem Werktag, über den Monat verrechnet.`, MARGIN, y)
   y += 7
 
   doc.setFontSize(9)

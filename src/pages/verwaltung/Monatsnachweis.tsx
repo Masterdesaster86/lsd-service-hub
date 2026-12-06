@@ -86,7 +86,7 @@ export function Monatsnachweis({ monatWert, onBack }: { monatWert: string; onBac
 
   // Der "+50 %"-Topf der Berechnung enthält werktags die Überstunden, samstags die Samstagszeit.
   // Für den Nachweis getrennt: Überstunden (mit dem Satz des Mitarbeiters) und Samstag (+50 %).
-  const sum = zeilen.reduce((s, z) => {
+  const summeTage = zeilen.reduce((s, z) => {
     const samstag = istSamstag(z.datum) && !istSonnOderFeiertag(z.datum)
     return {
       arbeitNormal: s.arbeitNormal + z.d.arbeitNormal,
@@ -101,6 +101,25 @@ export function Monatsnachweis({ monatWert, onBack }: { monatWert: string; onBac
       hotel: s.hotel + z.hotelkosten,
     }
   }, { arbeitNormal: 0, arbeitUeber: 0, arbeitSamstag: 0, arbeitZuschlag100: 0, reiseNormal: 0, reiseUeber: 0, reiseSamstag: 0, reiseZuschlag100: 0, verpflegung: 0, hotel: 0 })
+
+  // Überstunden als MONATSSALDO (seit 06.12.2026, Abgleich mit Daniels Excel-Nachweis):
+  // Stunden an Werktagen minus Soll (Schwelle × gearbeitete Werktage). Kurze Tage gleichen
+  // lange Tage aus — tageweise gerechnet zählte z. B. ein 2,5-h-Tag nicht als Minus.
+  // Die Kürzung wandert anteilig von "Überstunden" zurück nach "Normal" (Arbeit/Reise getrennt),
+  // die Gesamtstunden bleiben gleich. Samstag und Sonn-/Feiertag bleiben unverändert.
+  const werktage = new Set(zeilen.filter((z) => !istSamstag(z.datum) && !istSonnOderFeiertag(z.datum)).map((z) => z.datum))
+  const sollStunden = werktage.size * regel.ab
+  const istWerktags = summeTage.arbeitNormal + summeTage.arbeitUeber + summeTage.reiseNormal + summeTage.reiseUeber
+  const ueberTageweise = summeTage.arbeitUeber + summeTage.reiseUeber
+  const ueberMonat = Math.min(ueberTageweise, Math.max(0, istWerktags - sollStunden))
+  const anteil = ueberTageweise > 0 ? ueberMonat / ueberTageweise : 0
+  const sum = {
+    ...summeTage,
+    arbeitUeber: summeTage.arbeitUeber * anteil,
+    arbeitNormal: summeTage.arbeitNormal + summeTage.arbeitUeber * (1 - anteil),
+    reiseUeber: summeTage.reiseUeber * anteil,
+    reiseNormal: summeTage.reiseNormal + summeTage.reiseUeber * (1 - anteil),
+  }
   const ueberLabel = `Überstunden +${regel.prozent} %`
   const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -156,7 +175,9 @@ export function Monatsnachweis({ monatWert, onBack }: { monatWert: string; onBac
         </div>
       )}
 
-      {tafel(`Stunden · Überstunden ab ${regel.ab.toLocaleString('de-DE')} h/Tag`, [
+      {tafel(`Stunden · Soll ${regel.ab.toLocaleString('de-DE')} h je Werktag, über den Monat verrechnet`, [
+        [`Soll (${werktage.size} Werktage × ${regel.ab.toLocaleString('de-DE')} h)`, std(sollStunden)],
+        ['Ist an Werktagen', std(istWerktags)],
         ['Arbeit normal', std(sum.arbeitNormal)],
         [`Arbeit ${ueberLabel}`, std(sum.arbeitUeber)],
         ['Arbeit Samstag +50 %', std(sum.arbeitSamstag)],
